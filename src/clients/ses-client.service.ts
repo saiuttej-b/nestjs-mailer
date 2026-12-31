@@ -1,8 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { loadOptionalPackage } from './load-optional-package';
-import { stableStringify } from './stable-key';
-import { EmailUtilsService } from '../services/email-utils.service';
+import { throwSendFailure } from '../emails.errors';
 import type { EmailUtilsService as EmailUtils } from '../services/email-utils.service';
+import { EmailUtilsService } from '../services/email-utils.service';
 import {
   EmailBodyProps,
   EmailClientTypes,
@@ -11,6 +10,8 @@ import {
   SESSendOptions,
   SendEmailResult,
 } from '../types/emails.types';
+import { loadOptionalPackage } from './load-optional-package';
+import { stableStringify } from './stable-key';
 
 type SesSdk = {
   SESClient: new (config?: SESClientConfig) => {
@@ -37,24 +38,32 @@ export class SESClientService {
     clientOptions: SESClientOptions;
     options?: SESSendOptions;
   }): Promise<SendEmailResult> {
-    const message = await this.emailUtils.toMime(
+    const formatted = this.emailUtils.formatContent(
       props.emailData,
       props.clientOptions.SES.defaultSenderEmail,
     );
-    const client = this.clientFor(props.clientOptions.SES.config);
-    const sdk = this.sdk();
-    const response = await client.send(
-      new sdk.SendRawEmailCommand({
-        ...this.commandOptions(props.options),
-        RawMessage: { Data: message },
-      }),
-    );
+    const emailData = this.emailUtils.sentEmailData(formatted);
 
-    return {
-      messageId: this.emailUtils.messageIdFrom(response),
-      provider: EmailClientTypes.SES,
-      raw: response,
-    };
+    try {
+      const message = await this.emailUtils.toMime(formatted);
+      const client = this.clientFor(props.clientOptions.SES.config);
+      const sdk = this.sdk();
+      const response = await client.send(
+        new sdk.SendRawEmailCommand({
+          ...this.commandOptions(props.options),
+          RawMessage: { Data: message },
+        }),
+      );
+
+      return {
+        messageId: this.emailUtils.messageIdFrom(response),
+        provider: EmailClientTypes.SES,
+        raw: response,
+        emailData,
+      };
+    } catch (error: unknown) {
+      throwSendFailure(error, emailData);
+    }
   }
 
   private clientFor(config: SESClientConfig | undefined): SesClient {

@@ -146,10 +146,26 @@ export type SendEmailProps = {
   options?: AdditionalSendEmailProps;
 };
 
+/**
+ * Message fields after `send()` applies the default sender, address formatting, and subject trim.
+ * Attachments are omitted so the stored copy stays free of streams and file handles.
+ */
+export type SentEmailData = {
+  from: EmailUserAddress;
+  to: EmailUserAddress[];
+  cc?: EmailUserAddress[];
+  bcc?: EmailUserAddress[];
+  subject: string;
+  text?: string;
+  html?: string;
+  headers?: Record<string, string>;
+};
+
 export type SendEmailResult = {
   messageId: string | undefined;
   provider: EmailClientTypes;
   raw: unknown;
+  emailData: SentEmailData;
 };
 
 export type EmailModuleClientOptions = { key: string; default?: boolean } & EmailClientOptions;

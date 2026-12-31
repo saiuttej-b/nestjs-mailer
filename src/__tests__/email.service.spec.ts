@@ -5,6 +5,7 @@ import { createTransport } from 'nodemailer';
 import {
   EmailClientTypeMismatchError,
   EmailClientTypes,
+  EmailSendError,
   EmailService,
   EmailsModule,
   InvalidEmailContentError,
@@ -13,6 +14,7 @@ import {
   type EmailBodyProps,
   type EmailClientOptions,
   type EmailModuleClientOptions,
+  type SentEmailData,
 } from '../index';
 import { mailtrapClient, mailtrapSendOptions } from '../mailtrap';
 import { sesClient, sesSendOptions } from '../ses';
@@ -87,6 +89,20 @@ const message: EmailBodyProps = {
   text: 'Plain',
 };
 
+function sentEmail(from: string, overrides: Partial<SentEmailData> = {}): SentEmailData {
+  return {
+    from,
+    to: ['person@example.com'],
+    cc: undefined,
+    bcc: undefined,
+    subject: 'Hello',
+    text: 'Plain',
+    html: undefined,
+    headers: undefined,
+    ...overrides,
+  };
+}
+
 describe('EmailService', () => {
   let moduleRef: TestingModule;
   let emails: EmailService;
@@ -141,8 +157,10 @@ describe('EmailService', () => {
       messageId: 'ses-1',
       provider: EmailClientTypes.SES,
       raw: { MessageId: 'ses-1' },
+      emailData: sentEmail('default@example.com'),
     });
     expect(second.messageId).toBe('ses-1');
+    expect(second.emailData).toEqual(sentEmail('default@example.com', { html: '<b>Hi</b>' }));
     expect(sesClientMock).toHaveBeenCalledTimes(1);
     expect(sendRawEmailCommandMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -256,7 +274,18 @@ describe('EmailService', () => {
       messageId: 'mt-1',
       provider: EmailClientTypes.MAILTRAP,
       raw: { messageId: 'mt-1' },
+      emailData: {
+        from: { name: 'Ada', address: 'ada@example.com' },
+        to: ['a@b.com'],
+        cc: [{ name: 'Ce', address: 'c@d.com' }],
+        bcc: ['bee@example.com'],
+        subject: 'Hello',
+        text: 'Plain',
+        html: '<b>Hi</b>',
+        headers: { 'X-Test': 'yes' },
+      },
     });
+    expect(result.emailData).not.toHaveProperty('attachments');
     expect(mockSendMail).toHaveBeenCalledWith(
       expect.objectContaining({
         from: { name: 'Ada', address: 'ada@example.com' },
@@ -273,6 +302,8 @@ describe('EmailService', () => {
         sandbox: true,
       }),
     );
+    emailData.headers!['X-Test'] = 'changed';
+    expect(result.emailData.headers).toEqual({ 'X-Test': 'yes' });
     await emails.send({ client: 'mailtrap', emailData: message });
     expect(mailtrapTransportMock).toHaveBeenCalledTimes(1);
     expect(createTransportMock).toHaveBeenCalledTimes(1);
@@ -356,6 +387,9 @@ describe('EmailService', () => {
     await expect(
       emails.send({ emailData: { to: message.to, subject: 'Hello' } }),
     ).rejects.toBeInstanceOf(InvalidEmailContentError);
+    await expect(
+      emails.send({ emailData: { to: message.to, subject: 'Hello' } }),
+    ).rejects.not.toHaveProperty('emailData');
     await expect(
       emails.send({
         emailData: message,
@@ -450,6 +484,9 @@ describe('EmailService', () => {
     await expect(emails.send({ client: 'missing', emailData: message })).rejects.toThrow(
       new UnknownEmailClientKeyError('missing'),
     );
+    await expect(emails.send({ client: 'missing', emailData: message })).rejects.not.toHaveProperty(
+      'emailData',
+    );
 
     const bare = await Test.createTestingModule({
       imports: [EmailsModule.forRoot({ clients: [] })],
@@ -497,8 +534,13 @@ describe('EmailService', () => {
       messageId: 'smtp-1',
       provider: EmailClientTypes.SMTP,
       raw: { messageId: 'smtp-1' },
+      emailData: sentEmail('smtp@example.com'),
     });
     expect(second.messageId).toBe('smtp-1');
+    expect(second.emailData).toEqual(
+      sentEmail('smtp@example.com', { html: '<b>Hi</b>', headers: { 'X-Test': 'yes' } }),
+    );
+    expect(second.emailData).not.toHaveProperty('attachments');
     expect(createTransportMock).toHaveBeenCalledTimes(1);
     expect(createTransportMock).toHaveBeenCalledWith({
       host: 'smtp.example.com',
@@ -571,6 +613,7 @@ describe('EmailService', () => {
       messageId: 'smtp-local',
       provider: EmailClientTypes.SMTP,
       raw: { messageId: 'smtp-local' },
+      emailData: sentEmail('local@example.com', { text: undefined, html: '<p>Hi</p>' }),
     });
     expect(createTransportMock).toHaveBeenCalledWith({
       host: 'localhost',
@@ -580,5 +623,45 @@ describe('EmailService', () => {
     expect(mockSendMail).toHaveBeenCalledWith(
       expect.objectContaining({ from: 'local@example.com', html: '<p>Hi</p>' }),
     );
+  });
+
+  it('returns formatted emailData and wraps provider failures after the message is built', async () => {
+    const sesFailure = new Error('SES rejected the message');
+    mockSesSend.mockRejectedValueOnce(sesFailure);
+
+    await expect(emails.send({ emailData: message })).rejects.toEqual(
+      expect.objectContaining({
+        name: 'EmailSendError',
+        message: 'SES rejected the message',
+        emailData: sentEmail('default@example.com'),
+        cause: sesFailure,
+      }),
+    );
+    await expect(emails.send({ emailData: message })).resolves.toMatchObject({
+      emailData: sentEmail('default@example.com'),
+    });
+
+    mockSendMail.mockRejectedValueOnce('mailtrap down');
+    await expect(emails.send({ client: 'mailtrap', emailData: message })).rejects.toBeInstanceOf(
+      EmailSendError,
+    );
+    mockSendMail.mockRejectedValueOnce('mailtrap down');
+    await expect(emails.send({ client: 'mailtrap', emailData: message })).rejects.toMatchObject({
+      message: 'Email send failed.',
+      emailData: sentEmail('mailtrap@example.com'),
+      cause: 'mailtrap down',
+    });
+
+    const smtpModule = await Test.createTestingModule({
+      imports: [EmailsModule.forRoot({ clients: [smtpModuleClient('smtp', true)] })],
+    }).compile();
+    await smtpModule.init();
+    mockSendMail.mockRejectedValueOnce(new Error('SMTP rejected the message'));
+    await expect(smtpModule.get(EmailService).send({ emailData: message })).rejects.toMatchObject({
+      name: 'EmailSendError',
+      message: 'SMTP rejected the message',
+      emailData: sentEmail('smtp@example.com'),
+    });
+    await smtpModule.close();
   });
 });

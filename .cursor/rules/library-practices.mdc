@@ -12,8 +12,8 @@ alwaysApply: false
 - `send()` copies addresses. It does not mutate `emailData`. Addresses are trimmed, lowercased, and de-duplicated.
 - `text` and `html` are separate strings. At least one is required. A missing `from` uses that client's `defaultSenderEmail`.
 - Send options are discriminated by `type`. SES fields stay on the SES command. Mailtrap fields stay on Mailtrap. SMTP fields stay on nodemailer's `sendMail`.
-- Throw `DuplicateEmailClientKeyError`, `MultipleDefaultEmailClientsError`, `NoDefaultEmailClientError`, `UnknownEmailClientKeyError`, `InvalidEmailContentError`, `EmailProviderNotInstalledError`, or `EmailClientTypeMismatchError`. Do not throw a plain `Error` for these cases.
-- `send()` returns `{ messageId, provider, raw }`.
+- Throw `DuplicateEmailClientKeyError`, `MultipleDefaultEmailClientsError`, `NoDefaultEmailClientError`, `UnknownEmailClientKeyError`, `InvalidEmailContentError`, `EmailProviderNotInstalledError`, `EmailClientTypeMismatchError`, or `EmailSendError`. Do not throw a plain `Error` for these cases.
+- `send()` returns `{ messageId, provider, raw, emailData }`. `emailData` is the formatted message without attachments. After that message is built, `EmailSendError` and `EmailProviderNotInstalledError` include the same `emailData`. `EmailSendError.cause` is the provider error.
 - Load `@aws-sdk/client-ses` and `mailtrap` on first use with `require`. A missing package throws `EmailProviderNotInstalledError` and names the package to install. `nodemailer` is a required peer and may be imported directly. SMTP uses `nodemailer` and does not load an extra package.
 - SMTP `port` and `secure` accept environment strings. Empty SMTP `auth` is omitted.
 - The main entry's SES and Mailtrap config types stay free of `@aws-sdk/client-ses` and `mailtrap` imports. `src/ses.ts` and `src/mailtrap.ts` may import those SDKs. `sesClient()` and `mailtrapClient()` pass the SDK config object through. `sesSendOptions()` and `mailtrapSendOptions()` pass SDK send fields through, except SES `RawMessage`.

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
+import { throwSendFailure } from '../emails.errors';
 import type { EmailUtilsService as EmailUtils } from '../services/email-utils.service';
 import { EmailUtilsService } from '../services/email-utils.service';
 import {
@@ -39,26 +40,33 @@ export class SMTPClientService {
       props.emailData,
       props.clientOptions.SMTP.defaultSenderEmail,
     );
-    const transport = this.transportFor(props.clientOptions.SMTP.config);
-    const mail = {
-      ...this.providerOptions(props.options),
-      from: formatted.from,
-      to: formatted.to,
-      cc: formatted.cc,
-      bcc: formatted.bcc,
-      subject: formatted.subject,
-      text: formatted.text,
-      html: formatted.html,
-      attachments: formatted.attachments,
-      headers: formatted.headers,
-    };
-    const response = await transport.sendMail(mail);
+    const emailData = this.emailUtils.sentEmailData(formatted);
 
-    return {
-      messageId: this.emailUtils.messageIdFrom(response),
-      provider: EmailClientTypes.SMTP,
-      raw: response,
-    };
+    try {
+      const transport = this.transportFor(props.clientOptions.SMTP.config);
+      const mail = {
+        ...this.providerOptions(props.options),
+        from: formatted.from,
+        to: formatted.to,
+        cc: formatted.cc,
+        bcc: formatted.bcc,
+        subject: formatted.subject,
+        text: formatted.text,
+        html: formatted.html,
+        attachments: formatted.attachments,
+        headers: formatted.headers,
+      };
+      const response = await transport.sendMail(mail);
+
+      return {
+        messageId: this.emailUtils.messageIdFrom(response),
+        provider: EmailClientTypes.SMTP,
+        raw: response,
+        emailData,
+      };
+    } catch (error: unknown) {
+      throwSendFailure(error, emailData);
+    }
   }
 
   private providerOptions(options: SMTPSendOptions | undefined): Record<string, unknown> {

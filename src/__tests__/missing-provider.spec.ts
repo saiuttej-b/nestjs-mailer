@@ -36,11 +36,23 @@ describe('missing provider packages', () => {
     }).compile();
     await moduleRef.init();
 
-    await expect(
-      moduleRef.get(EmailService).send({
+    const sesError = await moduleRef
+      .get(EmailService)
+      .send({
         emailData: { to: ['person@example.com'], subject: 'Hello', text: 'Plain' },
-      }),
-    ).rejects.toThrow(new EmailProviderNotInstalledError('@aws-sdk/client-ses'));
+      })
+      .catch((caught: unknown) => caught);
+    expect(sesError).toBeInstanceOf(EmailProviderNotInstalledError);
+    expect(sesError).toMatchObject({
+      message: 'Install "@aws-sdk/client-ses" to use this email client.',
+      packageName: '@aws-sdk/client-ses',
+      emailData: {
+        from: 'from@example.com',
+        to: ['person@example.com'],
+        subject: 'Hello',
+        text: 'Plain',
+      },
+    });
     await moduleRef.close();
   });
 
@@ -64,11 +76,23 @@ describe('missing provider packages', () => {
     }).compile();
     await moduleRef.init();
 
-    await expect(
-      moduleRef.get(EmailService).send({
+    const mailtrapError = await moduleRef
+      .get(EmailService)
+      .send({
         emailData: { to: ['person@example.com'], subject: 'Hello', text: 'Plain' },
-      }),
-    ).rejects.toThrow(new EmailProviderNotInstalledError('mailtrap'));
+      })
+      .catch((caught: unknown) => caught);
+    expect(mailtrapError).toBeInstanceOf(EmailProviderNotInstalledError);
+    expect(mailtrapError).toMatchObject({
+      message: 'Install "mailtrap" to use this email client.',
+      packageName: 'mailtrap',
+      emailData: {
+        from: 'from@example.com',
+        to: ['person@example.com'],
+        subject: 'Hello',
+        text: 'Plain',
+      },
+    });
     await moduleRef.close();
   });
 });

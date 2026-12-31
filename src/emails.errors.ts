@@ -1,3 +1,5 @@
+import type { SentEmailData } from './types/emails.types';
+
 /**
  * Thrown when two registered clients share a key.
  */
@@ -52,11 +54,17 @@ export class InvalidEmailContentError extends Error {
 
 /**
  * Thrown when a send needs an optional provider package that is not installed.
+ * `emailData` is set when the message was already formatted for that send.
  */
 export class EmailProviderNotInstalledError extends Error {
-  constructor(packageName: string) {
+  readonly packageName: string;
+  readonly emailData?: SentEmailData;
+
+  constructor(packageName: string, emailData?: SentEmailData) {
     super(`Install "${packageName}" to use this email client.`);
     this.name = 'EmailProviderNotInstalledError';
+    this.packageName = packageName;
+    this.emailData = emailData;
   }
 }
 
@@ -68,4 +76,30 @@ export class EmailClientTypeMismatchError extends Error {
     super(message);
     this.name = 'EmailClientTypeMismatchError';
   }
+}
+
+/**
+ * Thrown when a provider fails after the message was formatted.
+ * `emailData` is the formatted message. `cause` is the provider error.
+ */
+export class EmailSendError extends Error {
+  readonly emailData: SentEmailData;
+
+  constructor(emailData: SentEmailData, cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'Email send failed.', { cause });
+    this.name = 'EmailSendError';
+    this.emailData = emailData;
+  }
+}
+
+/**
+ * Re-throws a send failure with the formatted message attached.
+ * Call this only after `formatContent` has succeeded.
+ */
+export function throwSendFailure(error: unknown, emailData: SentEmailData): never {
+  if (error instanceof EmailProviderNotInstalledError) {
+    throw new EmailProviderNotInstalledError(error.packageName, emailData);
+  }
+
+  throw new EmailSendError(emailData, error);
 }

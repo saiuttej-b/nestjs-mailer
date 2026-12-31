@@ -1,8 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import MailComposer from 'nodemailer/lib/mail-composer';
 import type { SendMailOptions } from 'nodemailer';
+import MailComposer from 'nodemailer/lib/mail-composer';
 import { InvalidEmailContentError } from '../emails.errors';
-import { EmailBodyProps, EmailUserAddress, FormattedEmail } from '../types/emails.types';
+import {
+  EmailBodyProps,
+  EmailUserAddress,
+  FormattedEmail,
+  SentEmailData,
+} from '../types/emails.types';
 
 @Injectable()
 export class EmailUtilsService {
@@ -60,8 +65,20 @@ export class EmailUtilsService {
     };
   }
 
-  async toMime(body: EmailBodyProps, defaultSenderEmail: string): Promise<Buffer> {
-    const formatted = this.formatContent(body, defaultSenderEmail);
+  sentEmailData(formatted: FormattedEmail): SentEmailData {
+    return {
+      from: formatted.from,
+      to: formatted.to,
+      cc: formatted.cc,
+      bcc: formatted.bcc,
+      subject: formatted.subject,
+      text: formatted.text,
+      html: formatted.html,
+      headers: formatted.headers ? { ...formatted.headers } : undefined,
+    };
+  }
+
+  async toMime(formatted: FormattedEmail): Promise<Buffer> {
     const mail = new MailComposer({
       from: formatted.from,
       to: formatted.to,

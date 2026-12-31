@@ -231,6 +231,10 @@ EmailsModule.forRootAsync({
 
 `from` is optional. When it is omitted, the client's `defaultSenderEmail` is used. Set `text`, `html`, or both. Addresses are trimmed, lowercased, and de-duplicated. The object you pass in is left unchanged.
 
+`send()` returns `{ messageId, provider, raw, emailData }`. `emailData` is the formatted message: `from`, `to`, `cc`, `bcc`, `subject`, `text`, `html`, and `headers`. Attachments stay on the input object and are omitted from the result. Store `result.emailData` if you need the values that were sent.
+
+If the provider fails after that message is built, the error includes the same `emailData`. Provider failures throw `EmailSendError`, with the original error on `cause`. A missing `@aws-sdk/client-ses` or `mailtrap` package throws `EmailProviderNotInstalledError` with `emailData` set. Failures before the message is built, such as an unknown client key or invalid content, leave `emailData` unset.
+
 ```ts
 import { Injectable } from '@nestjs/common';
 import { EmailClientTypes, EmailService } from '@saiuttej/nestjs-mailer';
@@ -251,7 +255,7 @@ export class AppService {
       },
     });
 
-    console.log(result.messageId, result.provider);
+    console.log(result.messageId, result.provider, result.emailData);
   }
 
   async sendThroughMailtrap(): Promise<void> {
@@ -401,6 +405,7 @@ await this.emails.send({
 | `InvalidEmailContentError`         | Missing sender, recipient, subject, or both `text` and `html`           |
 | `EmailClientTypeMismatchError`     | Options `type` does not match the client, or the client type is unknown |
 | `EmailProviderNotInstalledError`   | `@aws-sdk/client-ses` or `mailtrap` is not installed                    |
+| `EmailSendError`                   | SES, Mailtrap, or SMTP fails after the message is formatted             |
 
 ## Contributing
 
