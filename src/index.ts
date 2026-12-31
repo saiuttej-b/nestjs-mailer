@@ -1,4 +1,3 @@
-export { EmailsModule } from './emails.module';
 export {
   DuplicateEmailClientKeyError,
   EmailClientTypeMismatchError,
@@ -8,6 +7,7 @@ export {
   NoDefaultEmailClientError,
   UnknownEmailClientKeyError,
 } from './emails.errors';
+export { EmailsModule } from './emails.module';
 export { EmailService } from './services/email.service';
 export { EmailClientTypes } from './types/emails.types';
 export type {
@@ -22,12 +22,17 @@ export type {
   MailtrapClientOptions,
   MailtrapOptions,
   MailtrapSendOptions,
+  SendEmailProps,
+  SendEmailResult,
   SESClientConfig,
   SESClientOptions,
   SESCredentials,
   SESMessageTag,
   SESOptions,
   SESSendOptions,
-  SendEmailProps,
-  SendEmailResult,
+  SMTPAuth,
+  SMTPClientConfig,
+  SMTPClientOptions,
+  SMTPOptions,
+  SMTPSendOptions,
 } from './types/emails.types';

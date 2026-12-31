@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.0
+
+Prerelease of 1.0.0. This build includes the 1.0 send API and an SMTP client.
+
+### Added
+
+- SMTP client. Register `type: EmailClientTypes.SMTP` with `SMTP.config` (`host`, `port`, `secure`, `auth`) and `SMTP.defaultSenderEmail`. `port` and `secure` accept environment strings. Empty `auth` is omitted so a local server can accept mail without a login.
+- SMTP send options use `type: EmailClientTypes.SMTP`. Extra fields are passed to nodemailer's `sendMail`.
+
 ## 1.0.0
 
 See [Migrating from 0.2.1 to 1.0.0](./docs/migrations/1.0.0.md).

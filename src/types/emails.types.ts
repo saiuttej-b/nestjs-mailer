@@ -32,6 +32,7 @@ export type EmailBodyProps = {
 export enum EmailClientTypes {
   SES = 'SES',
   MAILTRAP = 'MAILTRAP',
+  SMTP = 'SMTP',
 }
 
 export type SESCredentials = {
@@ -100,9 +101,44 @@ export type MailtrapClientOptions = {
   MAILTRAP: MailtrapOptions;
 };
 
-export type EmailClientOptions = SESClientOptions | MailtrapClientOptions;
+/**
+ * SMTP login. Omit `auth` on the client config when the server accepts unauthenticated mail.
+ */
+export type SMTPAuth = {
+  user: string;
+  pass: string;
+};
 
-export type AdditionalSendEmailProps = SESSendOptions | MailtrapSendOptions;
+/**
+ * Nodemailer SMTP transport settings.
+ * `port` and `secure` accept strings so values from `SMTP_PORT` and `SMTP_SECURE` can be passed through.
+ */
+export type SMTPClientConfig = {
+  host: string;
+  port?: number | string;
+  secure?: boolean | string;
+  auth?: SMTPAuth;
+  [option: string]: unknown;
+};
+
+export type SMTPSendOptions = {
+  type: EmailClientTypes.SMTP;
+  [option: string]: unknown;
+};
+
+export type SMTPOptions = {
+  defaultSenderEmail: string;
+  config: SMTPClientConfig;
+};
+
+export type SMTPClientOptions = {
+  type: EmailClientTypes.SMTP;
+  SMTP: SMTPOptions;
+};
+
+export type EmailClientOptions = SESClientOptions | MailtrapClientOptions | SMTPClientOptions;
+
+export type AdditionalSendEmailProps = SESSendOptions | MailtrapSendOptions | SMTPSendOptions;
 
 export type SendEmailProps = {
   emailData: EmailBodyProps;

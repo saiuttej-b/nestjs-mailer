@@ -1,6 +1,7 @@
 import { ConfigurableModuleBuilder, Module } from '@nestjs/common';
 import { MailtrapClientService } from './clients/mailtrap-client.service';
 import { SESClientService } from './clients/ses-client.service';
+import { SMTPClientService } from './clients/smtp-client.service';
 import { EMAIL_OPTIONS } from './constants/email.constants';
 import { EmailClientHandlerService } from './services/email-client-handler.service';
 import { EmailUtilsService } from './services/email-utils.service';
@@ -13,6 +14,7 @@ const moduleProviders = [
   EmailService,
   SESClientService,
   MailtrapClientService,
+  SMTPClientService,
 ];
 
 const { ConfigurableModuleClass } = new ConfigurableModuleBuilder<EmailModuleOptions>({

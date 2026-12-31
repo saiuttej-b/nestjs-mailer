@@ -15,7 +15,7 @@
   </a>
 </div>
 
-Send email from a NestJS app through Amazon SES or Mailtrap. Register one or more clients, mark one as the default, and call `EmailService.send()`.
+Send email from a NestJS app through Amazon SES, Mailtrap, or an SMTP server. Register one or more clients, mark one as the default, and call `EmailService.send()`.
 
 Requires Node.js 20 or newer and NestJS 10, 11, or 12.
 
@@ -23,7 +23,7 @@ Upgrading from 0.2.x? See [Migrating from 0.2.1 to 1.0.0](./docs/migrations/1.0.
 
 ## Installation
 
-`nodemailer` is required. Install only the provider you send through. Each provider package is loaded on the first send that uses it.
+`nodemailer` is required. SES and Mailtrap each need their provider package, loaded on the first send that uses it. SMTP uses `nodemailer` and needs no extra package.
 
 Install via NPM:
 
@@ -88,11 +88,49 @@ import { EmailClientTypes, EmailsModule } from '@saiuttej/nestjs-mailer';
             },
           },
         },
+        {
+          type: EmailClientTypes.SMTP,
+          key: 'smtp',
+          SMTP: {
+            defaultSenderEmail: process.env.SMTP_FROM ?? '',
+            config: {
+              host: process.env.SMTP_HOST ?? '',
+              port: process.env.SMTP_PORT,
+              secure: process.env.SMTP_SECURE,
+              auth: {
+                user: process.env.SMTP_USER ?? '',
+                pass: process.env.SMTP_PASS ?? '',
+              },
+            },
+          },
+        },
       ],
     }),
   ],
 })
 export class AppModule {}
+```
+
+SMTP reads the usual server settings. `SMTP_FROM` is the client's `defaultSenderEmail`. `port` and `secure` accept the string values from the environment: `"587"` becomes `587`, and `"true"` / `"false"` become booleans. Leave `auth` off, or leave both `user` and `pass` empty, when the server accepts mail without a login.
+
+```ts
+{
+  type: EmailClientTypes.SMTP,
+  key: 'smtp',
+  default: true,
+  SMTP: {
+    defaultSenderEmail: process.env.SMTP_FROM ?? '',
+    config: {
+      host: process.env.SMTP_HOST ?? '',
+      port: process.env.SMTP_PORT,
+      secure: process.env.SMTP_SECURE,
+      auth: {
+        user: process.env.SMTP_USER ?? '',
+        pass: process.env.SMTP_PASS ?? '',
+      },
+    },
+  },
+}
 ```
 
 ### Async registration
@@ -152,6 +190,36 @@ EmailsModule.forRootAsync({
         SES: {
           defaultSenderEmail: config.getOrThrow('MAIL_FROM'),
           config: { region: config.getOrThrow('AWS_REGION') },
+        },
+      },
+    ],
+  }),
+});
+```
+
+SMTP can be registered the same way:
+
+```ts
+EmailsModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    clients: [
+      {
+        type: EmailClientTypes.SMTP,
+        key: 'smtp',
+        default: true,
+        SMTP: {
+          defaultSenderEmail: config.getOrThrow('SMTP_FROM'),
+          config: {
+            host: config.getOrThrow('SMTP_HOST'),
+            port: config.get('SMTP_PORT'),
+            secure: config.get('SMTP_SECURE'),
+            auth: {
+              user: config.get('SMTP_USER') ?? '',
+              pass: config.get('SMTP_PASS') ?? '',
+            },
+          },
         },
       },
     ],
@@ -296,6 +364,28 @@ await this.emails.send({
     type: EmailClientTypes.SES,
     ConfigurationSetName: 'news',
     Tags: [{ Name: 'kind', Value: 'news' }],
+  },
+});
+```
+
+### SMTP options
+
+Set `type` to `EmailClientTypes.SMTP`. Extra fields are copied onto nodemailer's `sendMail` call. Message fields from `emailData` still win.
+
+```ts
+await this.emails.send({
+  client: 'smtp',
+  emailData: {
+    to: ['reader@example.com'],
+    subject: 'Hello',
+    html: '<p>Hello</p>',
+  },
+  options: {
+    type: EmailClientTypes.SMTP,
+    envelope: {
+      from: 'bounce@example.com',
+      to: ['reader@example.com'],
+    },
   },
 });
 ```

@@ -64,6 +64,23 @@ function mailtrapModuleClient(key: string): EmailModuleClientOptions {
   };
 }
 
+function smtpModuleClient(key: string, isDefault = false): EmailModuleClientOptions {
+  return {
+    type: EmailClientTypes.SMTP,
+    key,
+    default: isDefault,
+    SMTP: {
+      defaultSenderEmail: '  Smtp@Example.com  ',
+      config: {
+        host: 'smtp.example.com',
+        port: '587',
+        secure: 'false',
+        auth: { user: 'mailer', pass: 'secret' },
+      },
+    },
+  };
+}
+
 const message: EmailBodyProps = {
   to: ['person@example.com'],
   subject: 'Hello',
@@ -364,6 +381,12 @@ describe('EmailService', () => {
         options: { type: EmailClientTypes.SES, Source: 'from@example.com' },
       }),
     ).rejects.toThrow('Email options for "SES" cannot be used with the "MAILTRAP" client.');
+    await expect(
+      emails.send({
+        emailData: message,
+        options: { type: EmailClientTypes.SMTP },
+      }),
+    ).rejects.toThrow('Email options for "SMTP" cannot be used with the "SES" client.');
   });
 
   it('passes SDK client config and send options through to the providers', async () => {
@@ -442,5 +465,120 @@ describe('EmailService', () => {
       }),
     ).rejects.toThrow('Email client type "OTHER" is not supported.');
     await bare.close();
+  });
+
+  it('sends through SMTP, coerces env-style config, and reuses the transport', async () => {
+    mockSendMail.mockResolvedValue({ messageId: 'smtp-1' });
+    const smtpModule = await Test.createTestingModule({
+      imports: [
+        EmailsModule.forRoot({
+          clients: [smtpModuleClient('smtp', true), sesModuleClient('ses')],
+        }),
+      ],
+    }).compile();
+    await smtpModule.init();
+    const smtpEmails = smtpModule.get(EmailService);
+
+    const first = await smtpEmails.send({ emailData: message });
+    const second = await smtpEmails.send({
+      emailData: {
+        ...message,
+        html: '<b>Hi</b>',
+        attachments: [{ filename: 'note.txt', content: 'note' }],
+        headers: { 'X-Test': 'yes' },
+      },
+      options: {
+        type: EmailClientTypes.SMTP,
+        envelope: { from: 'bounce@example.com', to: ['person@example.com'] },
+      },
+    });
+
+    expect(first).toEqual({
+      messageId: 'smtp-1',
+      provider: EmailClientTypes.SMTP,
+      raw: { messageId: 'smtp-1' },
+    });
+    expect(second.messageId).toBe('smtp-1');
+    expect(createTransportMock).toHaveBeenCalledTimes(1);
+    expect(createTransportMock).toHaveBeenCalledWith({
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      auth: { user: 'mailer', pass: 'secret' },
+    });
+    expect(mockSendMail).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        from: 'smtp@example.com',
+        to: ['person@example.com'],
+        subject: 'Hello',
+        text: 'Plain',
+      }),
+    );
+    expect(mockSendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        html: '<b>Hi</b>',
+        attachments: [{ filename: 'note.txt', content: 'note' }],
+        headers: { 'X-Test': 'yes' },
+        envelope: { from: 'bounce@example.com', to: ['person@example.com'] },
+      }),
+    );
+    expect(mockSendMail.mock.calls.at(-1)?.[0]).not.toHaveProperty('type');
+
+    await smtpEmails.send({
+      client: 'smtp',
+      emailData: message,
+      options: { type: EmailClientTypes.SMTP },
+    });
+    expect(createTransportMock).toHaveBeenCalledTimes(1);
+
+    await expect(
+      smtpEmails.send({
+        client: 'smtp',
+        emailData: message,
+        options: { type: EmailClientTypes.SES, Source: 'from@example.com' },
+      }),
+    ).rejects.toThrow('Email options for "SES" cannot be used with the "SMTP" client.');
+    await expect(
+      smtpEmails.send({
+        client: 'smtp',
+        emailData: message,
+        options: { type: EmailClientTypes.MAILTRAP, sandbox: true },
+      }),
+    ).rejects.toThrow('Email options for "MAILTRAP" cannot be used with the "SMTP" client.');
+    await smtpModule.close();
+  });
+
+  it('sends SMTP mail through an inline client and a local server without auth', async () => {
+    mockSendMail.mockResolvedValue({ messageId: 'smtp-local' });
+    const result = await emails.send({
+      emailData: { to: ['person@example.com'], subject: 'Hello', html: '<p>Hi</p>' },
+      client: {
+        type: EmailClientTypes.SMTP,
+        SMTP: {
+          defaultSenderEmail: '  Local@Example.com  ',
+          config: {
+            host: 'localhost',
+            port: 1025,
+            secure: false,
+            auth: { user: '', pass: '' },
+          },
+        },
+      },
+    });
+
+    expect(result).toEqual({
+      messageId: 'smtp-local',
+      provider: EmailClientTypes.SMTP,
+      raw: { messageId: 'smtp-local' },
+    });
+    expect(createTransportMock).toHaveBeenCalledWith({
+      host: 'localhost',
+      port: 1025,
+      secure: false,
+    });
+    expect(mockSendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ from: 'local@example.com', html: '<p>Hi</p>' }),
+    );
   });
 });

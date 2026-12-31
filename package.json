@@ -1,7 +1,7 @@
 {
   "name": "@saiuttej/nestjs-mailer",
-  "version": "1.0.0",
-  "description": "NestJS module for sending email through Amazon SES and Mailtrap.",
+  "version": "1.0.0-beta.0",
+  "description": "NestJS module for sending email through Amazon SES, Mailtrap, and SMTP.",
   "author": "B Sai Uttej",
   "license": "MIT",
   "type": "commonjs",
@@ -41,6 +41,7 @@
     "mailer",
     "ses",
     "mailtrap",
+    "smtp",
     "nodemailer",
     "aws-ses"
   ],

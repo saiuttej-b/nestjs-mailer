@@ -1,3 +1,6 @@
 {
-  "cSpell.words": ["codemod", "unrs"]
+  "cSpell.words": ["codemod", "unrs"],
+  "[typescript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  }
 }

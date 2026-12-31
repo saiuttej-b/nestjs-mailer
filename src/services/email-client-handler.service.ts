@@ -1,9 +1,11 @@
 import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
-import { EMAIL_OPTIONS } from '../constants/email.constants';
-import { MailtrapClientService } from '../clients/mailtrap-client.service';
-import { SESClientService } from '../clients/ses-client.service';
 import type { MailtrapClientService as MailtrapClient } from '../clients/mailtrap-client.service';
+import { MailtrapClientService } from '../clients/mailtrap-client.service';
 import type { SESClientService as SesClient } from '../clients/ses-client.service';
+import { SESClientService } from '../clients/ses-client.service';
+import type { SMTPClientService as SmtpClient } from '../clients/smtp-client.service';
+import { SMTPClientService } from '../clients/smtp-client.service';
+import { EMAIL_OPTIONS } from '../constants/email.constants';
 import {
   DuplicateEmailClientKeyError,
   EmailClientTypeMismatchError,
@@ -11,16 +13,17 @@ import {
   NoDefaultEmailClientError,
   UnknownEmailClientKeyError,
 } from '../emails.errors';
-import { EmailClientTypes } from '../types/emails.types';
 import type {
   AdditionalSendEmailProps,
   EmailClientOptions,
   EmailModuleOptions,
   MailtrapSendOptions,
   SESSendOptions,
+  SMTPSendOptions,
   SendEmailProps,
   SendEmailResult,
 } from '../types/emails.types';
+import { EmailClientTypes } from '../types/emails.types';
 
 @Injectable()
 export class EmailClientHandlerService implements OnModuleInit {
@@ -28,6 +31,7 @@ export class EmailClientHandlerService implements OnModuleInit {
     @Inject(EMAIL_OPTIONS) private readonly options: EmailModuleOptions,
     @Inject(SESClientService) private readonly sesClient: SesClient,
     @Inject(MailtrapClientService) private readonly mailtrapClient: MailtrapClient,
+    @Inject(SMTPClientService) private readonly smtpClient: SmtpClient,
   ) {}
 
   onModuleInit(): void {
@@ -63,6 +67,14 @@ export class EmailClientHandlerService implements OnModuleInit {
         emailData: props.emailData,
         clientOptions,
         options: this.mailtrapOptions(props.options),
+      });
+    }
+
+    if (clientOptions.type === EmailClientTypes.SMTP) {
+      return this.smtpClient.send({
+        emailData: props.emailData,
+        clientOptions,
+        options: this.smtpOptions(props.options),
       });
     }
 
@@ -124,6 +136,20 @@ export class EmailClientHandlerService implements OnModuleInit {
     if (options.type !== EmailClientTypes.MAILTRAP) {
       throw new EmailClientTypeMismatchError(
         `Email options for "${options.type}" cannot be used with the "${EmailClientTypes.MAILTRAP}" client.`,
+      );
+    }
+
+    return options;
+  }
+
+  private smtpOptions(options: AdditionalSendEmailProps | undefined): SMTPSendOptions | undefined {
+    if (!options) {
+      return undefined;
+    }
+
+    if (options.type !== EmailClientTypes.SMTP) {
+      throw new EmailClientTypeMismatchError(
+        `Email options for "${options.type}" cannot be used with the "${EmailClientTypes.SMTP}" client.`,
       );
     }
 
